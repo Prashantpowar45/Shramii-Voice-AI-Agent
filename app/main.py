@@ -8,6 +8,7 @@ from app.database.audit_store import AuditStore
 from app.database.postgres_store import PostgresStore
 from app.services.scheduler import Scheduler
 from app.observability import langsmith_status
+from app.config import OPENAI_API_KEY  
 ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description="Shramii Voice AI Agent - text simulation")
