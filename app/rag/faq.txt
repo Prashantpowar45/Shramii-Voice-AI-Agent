@@ -1,0 +1,3 @@
+service hours,working hours|Our service team operates from 9 AM to 6 PM, Monday to Saturday.
+visit charge,inspection charge,checking fee|The standard inspection visit charge is ₹199. Any repair or spare-part cost is confirmed by the technician after diagnosis.
+warranty,guarantee|Repair workmanship is covered for 30 days. Spare-part warranty depends on the part manufacturer and will be confirmed on the invoice.

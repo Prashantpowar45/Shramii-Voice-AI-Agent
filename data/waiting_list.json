@@ -1,0 +1,18 @@
+[
+  {
+    "customer_id": "WAIT-001",
+    "priority": 1
+  },
+  {
+    "customer_id": "WAIT-002",
+    "priority": 2
+  },
+  {
+    "customer_id": "WAIT-003",
+    "priority": 3
+  },
+  {
+    "customer_id": "WAIT-004",
+    "priority": 4
+  }
+]

@@ -1,0 +1,62 @@
+[
+  {
+    "customer_id": "CUST-001",
+    "name": "Customer 1",
+    "phone": "+91-9000000000",
+    "consented": true
+  },
+  {
+    "customer_id": "CUST-002",
+    "name": "Customer 2",
+    "phone": "+91-9000000000",
+    "consented": true
+  },
+  {
+    "customer_id": "CUST-003",
+    "name": "Customer 3",
+    "phone": "+91-9000000000",
+    "consented": true
+  },
+  {
+    "customer_id": "CUST-004",
+    "name": "Customer 4",
+    "phone": "+91-9000000000",
+    "consented": true
+  },
+  {
+    "customer_id": "CUST-005",
+    "name": "Customer 5",
+    "phone": "+91-9000000000",
+    "consented": true
+  },
+  {
+    "customer_id": "CUST-006",
+    "name": "Customer 6",
+    "phone": "+91-9000000000",
+    "consented": true
+  },
+  {
+    "customer_id": "CUST-007",
+    "name": "Customer 7",
+    "phone": "+91-9000000000",
+    "consented": true
+  },
+  {
+    "customer_id": "CUST-008",
+    "name": "Customer 8",
+    "phone": "+91-9000000000",
+    "consented": true
+  },
+  {
+    "customer_id": "CUST-009",
+    "name": "Customer 9",
+    "phone": "+91-9000000000",
+    "consented": true
+  },
+  {
+    "customer_id": "CUST-010",
+    "name": "Customer 10",
+    "phone": "+91-9000000000",
+    "consented": true
+  }
+]

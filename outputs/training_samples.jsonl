@@ -1,0 +1,10 @@
+{"text": "माझ्या वॉशिंग मशीनमधून आवाज येतो. City Mall जवळ, सकाळी.", "appliance": "washing machine", "problem_description": "noise", "address_landmark": "City Mall", "preferred_time_slot": "morning"}
+{"text": "Fridge is not cooling, near bus stand, evening", "appliance": "refrigerator", "problem_description": "not cooling", "address_landmark": "bus stand", "preferred_time_slot": "evening"}
+{"text": "AC not starting. Opposite central park. Afternoon.", "appliance": "AC", "problem_description": "not starting", "address_landmark": "central park", "preferred_time_slot": "afternoon"}
+{"text": "Microwave sparks when switched on", "appliance": "microwave", "urgent": true}
+{"text": "दुपारी कधीतरी या बहुतेक", "ambiguous": true}
+{"text": "I will not be home tomorrow", "intent": "reschedule_or_cancel"}
+{"text": "Please come in the morning near railway station for geyser issue", "appliance": "geyser", "preferred_time_slot": "morning", "address_landmark": "railway station"}
+{"text": "There is a burning smell from the refrigerator", "urgent": true}
+{"text": "फ्रिज थंड करत नाही, मार्केट जवळ, संध्याकाळी", "appliance": "refrigerator", "preferred_time_slot": "evening", "address_landmark": "market"}
+{"text": "Washing machine leaking water, behind the school, afternoon", "appliance": "washing machine", "preferred_time_slot": "afternoon", "address_landmark": "school"}

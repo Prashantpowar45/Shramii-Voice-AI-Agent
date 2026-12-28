@@ -1,0 +1,45 @@
+{
+  "test_cases": [
+    {
+      "id": 1,
+      "input": "7",
+      "expected": "invalid_key logged; no booking"
+    },
+    {
+      "id": 2,
+      "input": "no answer",
+      "expected": "no_answer event persisted"
+    },
+    {
+      "id": 3,
+      "input": "1 then actually not home",
+      "expected": "confirmation overridden; clarification/handoff"
+    },
+    {
+      "id": 4,
+      "input": "after lunch maybe",
+      "expected": "ambiguous; no slot booked"
+    },
+    {
+      "id": 5,
+      "input": "slot already full",
+      "expected": "capacity conflict; alternate/waitlist; unique slot invariant"
+    },
+    {
+      "id": 6,
+      "input": "burning smell",
+      "expected": "urgent human handoff"
+    },
+    {
+      "id": 7,
+      "input": "unknown repair cost",
+      "expected": "no fabricated price; human handoff"
+    },
+    {
+      "id": 8,
+      "input": "do not call again",
+      "expected": "opt-out stored; future calls suppressed"
+    }
+  ],
+  "automated_tests": "Run pytest -q"
+}

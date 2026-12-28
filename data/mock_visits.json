@@ -1,0 +1,12 @@
+[
+  {"visit_id":"VIS-001","customer_id":"CUST-001","technician_id":"TECH-01","time":"09:00","status":"confirmed"},
+  {"visit_id":"VIS-002","customer_id":"CUST-002","technician_id":"TECH-02","time":"09:00","status":"confirmed"},
+  {"visit_id":"VIS-003","customer_id":"CUST-003","technician_id":"TECH-03","time":"09:00","status":"confirmed"},
+  {"visit_id":"VIS-004","customer_id":"CUST-004","technician_id":"TECH-01","time":"11:00","status":"confirmed"},
+  {"visit_id":"VIS-005","customer_id":"CUST-005","technician_id":"TECH-02","time":"11:00","status":"confirmed"},
+  {"visit_id":"VIS-006","customer_id":"CUST-006","technician_id":"TECH-03","time":"11:00","status":"confirmed"},
+  {"visit_id":"VIS-007","customer_id":"CUST-007","technician_id":"TECH-01","time":"14:00","status":"confirmed"},
+  {"visit_id":"VIS-008","customer_id":"CUST-008","technician_id":"TECH-02","time":"14:00","status":"confirmed"},
+  {"visit_id":"VIS-009","customer_id":"CUST-009","technician_id":"TECH-03","time":"14:00","status":"confirmed"},
+  {"visit_id":"VIS-010","customer_id":"CUST-010","technician_id":"TECH-01","time":"16:00","status":"confirmed"}
+]

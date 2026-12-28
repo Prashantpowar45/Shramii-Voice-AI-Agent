@@ -1,0 +1,23 @@
+[
+  {
+    "technician_id": "TECH-01",
+    "name": "Technician 1",
+    "skills": [
+      "appliance repair"
+    ]
+  },
+  {
+    "technician_id": "TECH-02",
+    "name": "Technician 2",
+    "skills": [
+      "appliance repair"
+    ]
+  },
+  {
+    "technician_id": "TECH-03",
+    "name": "Technician 3",
+    "skills": [
+      "appliance repair"
+    ]
+  }
+]
