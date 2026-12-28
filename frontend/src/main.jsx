@@ -22,7 +22,7 @@ function App() {
   const workflow = result?.workflow || {};
   const extracted = workflow.extracted_details || {};
   return <div className="app-shell">
-    <nav className="nav"><a className="brand" href="#"><span className="brand-mark"><Sparkles size={19}/></span> shramii<span className="brand-dot">.</span></a><div className="nav-right"><span className="live-dot"/> AI SERVICE PLATFORM <a className="github" href="https://github.com/Prashantpowar45/Shramii-Voice-AI-Agent" target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={14}/></a></div></nav>
+    <nav className="nav"><a className="brand" href="#"><span className="brand-mark"><Sparkles size={19}/></span> shramii<span className="brand-dot">.</span></a><div className="nav-right"><span className="live-dot"/> AI SERVICE PLATFORM</div></nav>
     <main>
       <section className="hero"><div className="eyebrow"><span/> INTELLIGENT SERVICE COORDINATION</div><h1>Service support,<br/><em>without the wait.</em></h1><p className="hero-copy">Meet your AI-powered appliance service assistant. Confirm visits, understand customer needs, and coordinate the next step — all in one place.</p><div className="hero-tags"><span><ShieldCheck size={15}/> Safety-first decisions</span><span><Activity size={15}/> Traceable workflow</span><span><Clock3 size={15}/> Smart scheduling demo</span></div></section>
       <section className="workspace">
