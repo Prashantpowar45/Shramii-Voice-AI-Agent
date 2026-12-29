@@ -4,7 +4,7 @@ import { Activity, ArrowUpRight, Bot, CheckCircle2, Clock3, Headphones, ShieldCh
 import './style.css';
 
 const api = async (url, options={}) => {
-  const res = await fetch(url, {headers:{'Content-Type':'application/json', ...(options.headers||{})}, ...options});
+  const res = await fetch(url, {...options, headers:{'Content-Type':'application/json', ...(options.headers||{})}});
   const data = await res.json().catch(()=>({detail:'Unexpected server response'}));
   if(!res.ok) throw new Error(data.detail || 'Request failed');
   return data;
@@ -31,7 +31,7 @@ function App() {
         {page==='request'&&<div className="panel-grid">
           <form className="panel form-panel" onSubmit={submit}><div className="panel-title"><span className="icon-box"><Headphones size={18}/></span><div><h3>New customer request</h3><p>Submit a simulated customer interaction</p></div></div>
             <label>Customer name<input value={name} onChange={e=>setName(e.target.value)} required minLength="2" placeholder="Full name"/></label>
-            <label>Phone number<input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+91…"/></label>
+            <label>Phone number<input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+91…" required minLength="7"/></label>
             <label>Customer response<select value={response} onChange={e=>setResponse(e.target.value)}><option value="1">1 — Confirm visit</option><option value="2">2 — Cancel visit</option><option value="3">3 — Reschedule visit</option><option value="no answer">No answer</option><option value="Do not call me again">Opt out / Do not call</option></select></label>
             <label>Issue, appliance and location<textarea rows="3" value={details} onChange={e=>setDetails(e.target.value)} required/></label>
             <label>Preferred visit date<input type="date" value={visitDate} onChange={e=>setVisitDate(e.target.value)}/></label>
