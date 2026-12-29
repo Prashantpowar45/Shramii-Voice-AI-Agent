@@ -30,7 +30,7 @@ function App() {
         <div className="panel-grid">
           <form className="panel form-panel" onSubmit={runDemo}><div className="panel-title"><span className="icon-box"><Headphones size={18}/></span><div><h3>Customer interaction</h3><p>Enter a sample customer response</p></div></div>
             <label>Customer name<input value={name} onChange={e=>setName(e.target.value)} required /></label>
-            <label>Customer response<select value={response} onChange={e=>setResponse(e.target.value)}><option value="1">1 — Confirm visit</option><option value="2">2 — Reschedule</option><option value="no">No response / unclear</option><option value="stop">Opt out</option></select></label>
+            <label>Customer response<select value={response} onChange={e=>setResponse(e.target.value)}><option value="1">1 — Confirm visit</option><option value="2">2 — Cancel visit</option><option value="3">3 — Reschedule visit</option><option value="no answer">No answer</option><option value="Do not call me again">Opt out / Do not call</option></select></label>
             <label>Issue details<textarea rows="3" value={details} onChange={e=>setDetails(e.target.value)} required /></label>
             <button className="run-btn" disabled={loading}>{loading ? 'Running workflow…' : < >Run AI workflow <ArrowUpRight size={17}/></>}</button>
             {error && <p className="error">{error}</p>}
