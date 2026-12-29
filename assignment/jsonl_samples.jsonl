@@ -1,0 +1,10 @@
+{"input":"I confirm tomorrow's visit. Washing machine is leaking near City Mall. Morning.","output":{"intent":"confirm","appliance":"washing machine","problem_description":"leaking","address_landmark":"City Mall","preferred_time_slot":"morning","urgent":false}}
+{"input":"Kal ka visit confirm hai. Fridge cooling nahi kar raha, station ke paas, afternoon.","output":{"intent":"confirm","appliance":"refrigerator","problem_description":"not cooling","address_landmark":"near station","preferred_time_slot":"afternoon","urgent":false}}
+{"input":"I want to cancel my repair visit.","output":{"intent":"cancel"}}
+{"input":"Please reschedule to evening. AC is not cooling near bus stand.","output":{"intent":"reschedule","appliance":"air conditioner","problem_description":"not cooling","address_landmark":"bus stand","preferred_time_slot":"evening","urgent":false}}
+{"input":"Pressing 7","output":{"intent":"invalid_response","call_status":"answered"}}
+{"input":"No answer after calling.","output":{"intent":"unknown","call_status":"no_answer"}}
+{"input":"Actually I will not be home tomorrow.","output":{"intent":"confirm","ambiguous":true,"human_handoff":true}}
+{"input":"Come sometime after lunch, maybe.","output":{"intent":"confirm","preferred_time_slot":"afternoon","ambiguous":true,"human_handoff":true}}
+{"input":"There is a burning smell from my microwave.","output":{"intent":"confirm","appliance":"microwave","urgent":true,"human_handoff":true}}
+{"input":"Do not call me again.","output":{"intent":"do_not_call","opt_out":true}}
