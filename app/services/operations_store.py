@@ -1,6 +1,7 @@
 """Operational persistence for Shramii. Uses DATABASE_URL in production or local SQLite in development."""
 import os
 import uuid
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from sqlalchemy import create_engine, MetaData, Table, Column, String, Text, Boolean, DateTime, Integer, select, update, func
@@ -31,13 +32,19 @@ def now():
 def ident(prefix):
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
 
+def normalize_phone(phone):
+    """Normalize formatting so the same supplied phone identifies the same customer."""
+    return re.sub(r"\\D", "", phone or "")
+
+
 def create_customer(customer_id, name, phone=""):
+    normalized_phone = normalize_phone(phone)
     with engine.begin() as c:
-        old = c.execute(select(customers).where(customers.c.phone == phone).limit(1)).mappings().first() if phone else None
+        old = c.execute(select(customers).where(customers.c.phone == normalized_phone).limit(1)).mappings().first() if normalized_phone else None
         if old:
             c.execute(update(customers).where(customers.c.customer_id == old["customer_id"]).values(full_name=name))
             return old["customer_id"]
-        c.execute(customers.insert().values(customer_id=customer_id, full_name=name, phone=phone, do_not_call=False, created_at=now()))
+        c.execute(customers.insert().values(customer_id=customer_id, full_name=name, phone=normalized_phone, do_not_call=False, created_at=now()))
         return customer_id
 
 def save_interaction(customer_id, raw_response, call_status, intent, request_data, decision, reason, handoff, handoff_status="open"):
