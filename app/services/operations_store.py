@@ -34,7 +34,7 @@ def ident(prefix):
 
 def normalize_phone(phone):
     """Normalize formatting so the same supplied phone identifies the same customer."""
-    return re.sub(r"\\D", "", phone or "")
+    return re.sub(r"\D", "", phone or "")
 
 
 def create_customer(customer_id, name, phone=""):
