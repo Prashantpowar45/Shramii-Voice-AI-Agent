@@ -111,3 +111,61 @@ def cancel_latest_appointment(customer_id):
             c.execute(update(requests).where(requests.c.request_id == waiting["request_id"]).values(status="scheduled"))
             promoted = waiting["customer_id"]
         return {"status": "cancelled", "appointment_id": appt["appointment_id"], "waitlist_promoted": promoted}
+
+
+def reschedule_latest_appointment(customer_id, request_id, visit_date, preferred_slot=None):
+    """Move the customer's latest confirmed appointment only when a new slot is available.
+
+    If no replacement slot is available, the existing appointment remains confirmed.
+    """
+    technicians = ["TECH-01", "TECH-02", "TECH-03"]
+    slots = ["09:00", "11:00", "14:00", "16:00"]
+    slot_preferences = {"morning": ["09:00", "11:00"], "afternoon": ["14:00"], "evening": ["16:00"]}
+    preferred = slot_preferences.get((preferred_slot or "").lower(), [preferred_slot] if preferred_slot in slots else [])
+    ordered = preferred + [s for s in slots if s not in preferred]
+    with engine.begin() as c:
+        current = c.execute(
+            select(appointments).where(
+                appointments.c.customer_id == customer_id,
+                appointments.c.status == "confirmed"
+            ).order_by(appointments.c.created_at.desc()).limit(1)
+        ).mappings().first()
+        if not current:
+            return reserve_slot(request_id, customer_id, visit_date, preferred_slot)
+        occupied = {
+            (r["technician_id"], r["time_slot"])
+            for r in c.execute(
+                select(appointments.c.technician_id, appointments.c.time_slot).where(
+                    appointments.c.visit_date == visit_date,
+                    appointments.c.status == "confirmed",
+                    appointments.c.appointment_id != current["appointment_id"]
+                )
+            ).mappings()
+        }
+        free = next(((tech, slot) for slot in ordered for tech in technicians if (tech, slot) not in occupied), None)
+        if not free:
+            return {
+                "status": "no_availability_existing_kept",
+                "appointment_id": current["appointment_id"],
+                "visit_date": current["visit_date"],
+                "time_slot": current["time_slot"],
+                "message": "No replacement slot was available; the existing appointment remains confirmed."
+            }
+        tech, slot = free
+        c.execute(
+            update(appointments).where(appointments.c.appointment_id == current["appointment_id"]).values(
+                request_id=request_id,
+                technician_id=tech,
+                visit_date=visit_date,
+                time_slot=slot
+            )
+        )
+        c.execute(update(requests).where(requests.c.request_id == current["request_id"]).values(status="rescheduled"))
+        c.execute(update(requests).where(requests.c.request_id == request_id).values(status="scheduled"))
+        return {
+            "status": "rescheduled",
+            "appointment_id": current["appointment_id"],
+            "technician_id": tech,
+            "time_slot": slot,
+            "visit_date": visit_date
+        }
