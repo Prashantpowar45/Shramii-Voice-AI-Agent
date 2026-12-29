@@ -71,7 +71,12 @@ def submit_service_request(payload: ServiceRequest):
                 booking = reschedule_latest_appointment(customer_id, saved["request_id"], requested_day.isoformat(), extracted.get("preferred_time_slot"))
             else:
                 booking = reserve_slot(saved["request_id"], customer_id, requested_day.isoformat(), extracted.get("preferred_time_slot"))
-        return {"customer_id": customer_id, "workflow": state, "records": saved, "booking": booking, "message": "Request received and processed."}
+        message = "Request received and processed."
+        if booking and booking.get("status") == "no_active_appointment":
+            message = "No active appointment was found for this customer, so no slot was cancelled."
+        elif booking and booking.get("status") == "cancelled":
+            message = "Appointment cancelled." + (" The next eligible waitlisted customer was promoted." if booking.get("waitlist_promoted") else " The released slot is now available.")
+        return {"customer_id": customer_id, "workflow": state, "records": saved, "booking": booking, "message": message}
     except HTTPException:
         raise
     except Exception as exc:
