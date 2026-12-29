@@ -1,34 +1,88 @@
-"""HTTP API and web entry point for the Shramii demo."""
+"""Production-oriented API for customer service requests, agent decisions and operations."""
+import os
+import uuid
+from datetime import date, timedelta
 from pathlib import Path
-from typing import Optional
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from app.graph.workflow import run_workflow
+from app.rag.knowledge_base import FAQRetriever
+from app.services.operations_store import create_customer, save_interaction, reserve_slot, dashboard, resolve_handoff
 
-app = FastAPI(title="Shramii Voice AI Agent", version="1.0.0", description="Appliance-service coordination demo")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app = FastAPI(title="Shramii Service Operations", version="2.0.0", description="Appliance service request coordination platform")
+app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "*").split(","), allow_methods=["GET", "POST", "PATCH"], allow_headers=["Content-Type", "X-Admin-Key"])
 
-class DemoRequest(BaseModel):
-    customer_name: str = Field(default="Demo Customer", max_length=100)
-    customer_id: str = Field(default="CUST-DEMO", max_length=50)
+class ServiceRequest(BaseModel):
+    customer_name: str = Field(min_length=2, max_length=120)
+    phone: str = Field(default="", max_length=40)
     response: str = Field(default="1", max_length=100)
-    detail_text: str = Field(default="Washing machine making noise near City Mall", max_length=500)
+    detail_text: str = Field(min_length=3, max_length=1000)
+    visit_date: str | None = None
+
+class FAQRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=500)
+
+class HandoffUpdate(BaseModel):
+    decision_id: str
+
+def require_admin(key: str | None):
+    expected = os.getenv("ADMIN_API_KEY", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="Admin API is disabled until ADMIN_API_KEY is configured.")
+    if key != expected:
+        raise HTTPException(status_code=401, detail="Invalid admin credentials.")
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "Shramii Voice AI Agent"}
+    return {"status": "ok", "service": "Shramii Service Operations", "storage": "sqlite" if not os.getenv("DATABASE_URL") else "postgresql"}
 
-@app.post("/api/demo")
-def demo(payload: DemoRequest):
-    result = run_workflow({
-        "customer_id": payload.customer_id,
-        "customer_name": payload.customer_name,
-        "response": payload.response,
-        "detail_text": payload.detail_text,
-    })
-    return {"customer": payload.customer_name, "workflow": result}
+@app.post("/api/service-requests")
+def submit_service_request(payload: ServiceRequest):
+    customer_id = "CUS-" + uuid.uuid4().hex[:10].upper()
+    try:
+        create_customer(customer_id, payload.customer_name, payload.phone)
+        state = run_workflow({"customer_id": customer_id, "customer_name": payload.customer_name, "response": payload.response, "detail_text": payload.detail_text})
+        extracted = state.get("extracted_details") or {}
+        decision = state.get("decision", "manual_review")
+        handoff = bool(state.get("human_handoff"))
+        saved = save_interaction(customer_id, state.get("raw_response", payload.response), state.get("call_status", "unknown"), state.get("intent", "unknown"), extracted, decision, state.get("decision_reason", ""), handoff)
+        booking = None
+        if decision == "visit_confirmed_pending_details" and not handoff and saved["request_id"]:
+            try:
+                requested_day = date.fromisoformat(payload.visit_date) if payload.visit_date else date.today() + timedelta(days=1)
+            except ValueError:
+                raise HTTPException(status_code=422, detail="visit_date must use YYYY-MM-DD.")
+            booking = reserve_slot(saved["request_id"], customer_id, requested_day.isoformat(), extracted.get("preferred_time_slot"))
+        return {"customer_id": customer_id, "workflow": state, "records": saved, "booking": booking, "message": "Request received and processed."}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Unable to process service request: {type(exc).__name__}") from exc
+
+@app.post("/api/faq")
+def ask_faq(payload: FAQRequest):
+    try:
+        result = FAQRetriever().answer(payload.question)
+        return {**result, "human_handoff_required": not result.get("found", False)}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="FAQ service is temporarily unavailable.") from exc
+
+@app.get("/api/admin/dashboard")
+def admin_dashboard(x_admin_key: str | None = Header(default=None)):
+    require_admin(x_admin_key)
+    try:
+        return dashboard()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="Unable to load operations dashboard.") from exc
+
+@app.patch("/api/admin/handoffs/resolve")
+def close_handoff(payload: HandoffUpdate, x_admin_key: str | None = Header(default=None)):
+    require_admin(x_admin_key)
+    if not resolve_handoff(payload.decision_id):
+        raise HTTPException(status_code=404, detail="Open handoff not found.")
+    return {"status": "resolved", "decision_id": payload.decision_id}
 
 frontend_dist = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 if frontend_dist.exists():
