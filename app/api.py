@@ -1,15 +1,17 @@
 """Production-oriented API for customer service requests, agent decisions and operations."""
 import os
 import uuid
+import secrets
 from datetime import date, timedelta
 from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from sqlalchemy import text
 from app.graph.workflow import run_workflow
 from app.rag.knowledge_base import FAQRetriever
-from app.services.operations_store import create_customer, save_interaction, reserve_slot, dashboard, resolve_handoff, cancel_latest_appointment, reschedule_latest_appointment
+from app.services.operations_store import engine, create_customer, save_interaction, reserve_slot, dashboard, resolve_handoff, cancel_latest_appointment, reschedule_latest_appointment
 
 app = FastAPI(title="Shramii Service Operations", version="2.0.0", description="Appliance service request coordination platform")
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "*").split(","), allow_methods=["GET", "POST", "PATCH"], allow_headers=["Content-Type", "X-Admin-Key"])
@@ -31,12 +33,18 @@ def require_admin(key: str | None):
     expected = os.getenv("ADMIN_API_KEY", "").strip()
     if not expected:
         raise HTTPException(status_code=503, detail="Admin API is disabled until ADMIN_API_KEY is configured.")
-    if key != expected:
+    if not secrets.compare_digest(key or "", expected):
         raise HTTPException(status_code=401, detail="Invalid admin credentials.")
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "Shramii Service Operations", "storage": "sqlite" if not os.getenv("DATABASE_URL") else "postgresql"}
+    storage = "postgresql" if os.getenv("DATABASE_URL") else "sqlite"
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Database unavailable ({storage}).") from exc
+    return {"status": "ok", "service": "Shramii Service Operations", "storage": storage, "database": "connected"}
 
 @app.post("/api/service-requests")
 def submit_service_request(payload: ServiceRequest):
@@ -47,15 +55,18 @@ def submit_service_request(payload: ServiceRequest):
         extracted = state.get("extracted_details") or {}
         decision = state.get("decision", "manual_review")
         handoff = bool(state.get("human_handoff"))
-        saved = save_interaction(customer_id, state.get("raw_response", payload.response), state.get("call_status", "unknown"), state.get("intent", "unknown"), extracted, decision, state.get("decision_reason", ""), handoff)
-        booking = cancel_latest_appointment(customer_id) if state.get("intent") == "cancel" else None
-        if (decision == "visit_confirmed_pending_details" or state.get("intent") == "reschedule") and not handoff and saved["request_id"]:
+        should_schedule = (decision == "visit_confirmed_pending_details" or state.get("intent") == "reschedule") and not handoff
+        requested_day = None
+        if should_schedule:
             try:
                 requested_day = date.fromisoformat(payload.visit_date) if payload.visit_date else date.today() + timedelta(days=1)
             except ValueError:
                 raise HTTPException(status_code=422, detail="visit_date must use YYYY-MM-DD.")
             if requested_day < date.today():
                 raise HTTPException(status_code=422, detail="visit_date cannot be in the past.")
+        saved = save_interaction(customer_id, state.get("raw_response", payload.response), state.get("call_status", "unknown"), state.get("intent", "unknown"), extracted, decision, state.get("decision_reason", ""), handoff)
+        booking = cancel_latest_appointment(customer_id) if state.get("intent") == "cancel" else None
+        if should_schedule and saved["request_id"]:
             if state.get("intent") == "reschedule":
                 booking = reschedule_latest_appointment(customer_id, saved["request_id"], requested_day.isoformat(), extracted.get("preferred_time_slot"))
             else:
