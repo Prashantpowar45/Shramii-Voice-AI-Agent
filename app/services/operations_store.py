@@ -55,7 +55,9 @@ def save_interaction(customer_id, raw_response, call_status, intent, request_dat
 def reserve_slot(request_id, customer_id, visit_date, preferred_slot=None):
     technicians = ["TECH-01", "TECH-02", "TECH-03"]
     slots = ["09:00", "11:00", "14:00", "16:00"]
-    ordered = ([preferred_slot] if preferred_slot in slots else []) + [s for s in slots if s != preferred_slot]
+    slot_preferences = {"morning": ["09:00", "11:00"], "afternoon": ["14:00"], "evening": ["16:00"]}
+    preferred = slot_preferences.get((preferred_slot or "").lower(), [preferred_slot] if preferred_slot in slots else [])
+    ordered = preferred + [s for s in slots if s not in preferred]
     with engine.begin() as c:
         occupied = {(r["technician_id"], r["time_slot"]) for r in c.execute(select(appointments.c.technician_id, appointments.c.time_slot).where(appointments.c.visit_date == visit_date, appointments.c.status == "confirmed")).mappings()}
         free = next(((t, s) for s in ordered for t in technicians if (t, s) not in occupied), None)
