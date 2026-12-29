@@ -131,7 +131,25 @@ def reschedule_latest_appointment(customer_id, request_id, visit_date, preferred
             ).order_by(appointments.c.created_at.desc()).limit(1)
         ).mappings().first()
         if not current:
-            return reserve_slot(request_id, customer_id, visit_date, preferred_slot)
+            occupied = {
+                (r["technician_id"], r["time_slot"])
+                for r in c.execute(
+                    select(appointments.c.technician_id, appointments.c.time_slot).where(
+                        appointments.c.visit_date == visit_date,
+                        appointments.c.status == "confirmed"
+                    )
+                ).mappings()
+            }
+            free = next(((tech, slot) for slot in ordered for tech in technicians if (tech, slot) not in occupied), None)
+            if not free:
+                c.execute(waitlist.insert().values(waitlist_id=ident("wait"), request_id=request_id, customer_id=customer_id, preferred_date=visit_date, status="waiting", created_at=now()))
+                c.execute(update(requests).where(requests.c.request_id == request_id).values(status="waitlisted"))
+                return {"status": "waitlisted", "technician_id": None, "time_slot": None}
+            tech, slot = free
+            appointment_id = ident("apt")
+            c.execute(appointments.insert().values(appointment_id=appointment_id, request_id=request_id, customer_id=customer_id, technician_id=tech, visit_date=visit_date, time_slot=slot, status="confirmed", created_at=now()))
+            c.execute(update(requests).where(requests.c.request_id == request_id).values(status="scheduled"))
+            return {"status": "confirmed", "appointment_id": appointment_id, "technician_id": tech, "time_slot": slot, "visit_date": visit_date}
         occupied = {
             (r["technician_id"], r["time_slot"])
             for r in c.execute(
