@@ -2,6 +2,7 @@
 import os
 import uuid
 import secrets
+import logging
 from datetime import date, timedelta
 from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException
@@ -12,6 +13,8 @@ from sqlalchemy import text
 from app.graph.workflow import run_workflow
 from app.rag.knowledge_base import FAQRetriever
 from app.services.operations_store import engine, create_customer, save_interaction, reserve_slot, dashboard, resolve_handoff, cancel_latest_appointment, reschedule_latest_appointment
+
+logger = logging.getLogger("shramii.api")
 
 app = FastAPI(title="Shramii Service Operations", version="2.0.0", description="Appliance service request coordination platform")
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "*").split(","), allow_methods=["GET", "POST", "PATCH"], allow_headers=["Content-Type", "X-Admin-Key"])
@@ -80,7 +83,9 @@ def submit_service_request(payload: ServiceRequest):
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Unable to process service request: {type(exc).__name__}") from exc
+        logger.exception("Service request processing failed")
+        safe_detail = str(getattr(exc, "orig", exc))[:500]
+        raise HTTPException(status_code=500, detail=f"Unable to process service request: {type(exc).__name__}: {safe_detail}") from exc
 
 @app.post("/api/faq")
 def ask_faq(payload: FAQRequest):
