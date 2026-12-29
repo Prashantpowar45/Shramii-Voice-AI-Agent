@@ -33,11 +33,12 @@ def ident(prefix):
 
 def create_customer(customer_id, name, phone=""):
     with engine.begin() as c:
-        old = c.execute(select(customers).where(customers.c.customer_id == customer_id)).mappings().first()
+        old = c.execute(select(customers).where(customers.c.phone == phone).limit(1)).mappings().first() if phone else None
         if old:
-            c.execute(update(customers).where(customers.c.customer_id == customer_id).values(full_name=name, phone=phone or old["phone"]))
-        else:
-            c.execute(customers.insert().values(customer_id=customer_id, full_name=name, phone=phone, do_not_call=False, created_at=now()))
+            c.execute(update(customers).where(customers.c.customer_id == old["customer_id"]).values(full_name=name))
+            return old["customer_id"]
+        c.execute(customers.insert().values(customer_id=customer_id, full_name=name, phone=phone, do_not_call=False, created_at=now()))
+        return customer_id
 
 def save_interaction(customer_id, raw_response, call_status, intent, request_data, decision, reason, handoff, handoff_status="open"):
     call_id, request_id, decision_id = ident("call"), ident("req"), ident("dec")
@@ -94,3 +95,19 @@ def resolve_handoff(decision_id):
     with engine.begin() as c:
         result = c.execute(update(decisions).where(decisions.c.decision_id == decision_id, decisions.c.human_handoff.is_(True)).values(handoff_status="resolved"))
         return result.rowcount > 0
+
+def cancel_latest_appointment(customer_id):
+    with engine.begin() as c:
+        appt = c.execute(select(appointments).where(appointments.c.customer_id == customer_id, appointments.c.status == "confirmed").order_by(appointments.c.created_at.desc()).limit(1)).mappings().first()
+        if not appt:
+            return {"status": "no_active_appointment"}
+        c.execute(update(appointments).where(appointments.c.appointment_id == appt["appointment_id"]).values(status="cancelled"))
+        c.execute(update(requests).where(requests.c.request_id == appt["request_id"]).values(status="cancelled"))
+        waiting = c.execute(select(waitlist).where(waitlist.c.status == "waiting", waitlist.c.preferred_date == appt["visit_date"]).order_by(waitlist.c.created_at.asc()).limit(1)).mappings().first()
+        promoted = None
+        if waiting:
+            c.execute(appointments.insert().values(appointment_id=ident("apt"), request_id=waiting["request_id"], customer_id=waiting["customer_id"], technician_id=appt["technician_id"], visit_date=appt["visit_date"], time_slot=appt["time_slot"], status="confirmed", created_at=now()))
+            c.execute(update(waitlist).where(waitlist.c.waitlist_id == waiting["waitlist_id"]).values(status="scheduled"))
+            c.execute(update(requests).where(requests.c.request_id == waiting["request_id"]).values(status="scheduled"))
+            promoted = waiting["customer_id"]
+        return {"status": "cancelled", "appointment_id": appt["appointment_id"], "waitlist_promoted": promoted}
