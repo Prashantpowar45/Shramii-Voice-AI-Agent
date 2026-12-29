@@ -13,6 +13,7 @@ from sqlalchemy import text
 from app.graph.workflow import run_workflow
 from app.rag.knowledge_base import FAQRetriever
 from app.services.operations_store import engine, create_customer, save_interaction, reserve_slot, dashboard, resolve_handoff, cancel_latest_appointment, reschedule_latest_appointment
+from app.services.mongo_store import save_agent_interaction
 
 logger = logging.getLogger("shramii.api")
 
@@ -68,6 +69,7 @@ def submit_service_request(payload: ServiceRequest):
             if requested_day < date.today():
                 raise HTTPException(status_code=422, detail="visit_date cannot be in the past.")
         saved = save_interaction(customer_id, state.get("raw_response", payload.response), state.get("call_status", "unknown"), state.get("intent", "unknown"), extracted, decision, state.get("decision_reason", ""), handoff)
+        mongo_audit = save_agent_interaction(request_id=saved.get("request_id"), customer_id=customer_id, raw_response=state.get("raw_response", payload.response), intent=state.get("intent", "unknown"), extracted_details=extracted, decision=decision, reason=state.get("decision_reason", ""), human_handoff=handoff)
         booking = cancel_latest_appointment(customer_id) if state.get("intent") == "cancel" else None
         if should_schedule and saved["request_id"]:
             if state.get("intent") == "reschedule":
@@ -79,7 +81,7 @@ def submit_service_request(payload: ServiceRequest):
             message = "No active appointment was found for this customer, so no slot was cancelled."
         elif booking and booking.get("status") == "cancelled":
             message = "Appointment cancelled." + (" The next eligible waitlisted customer was promoted." if booking.get("waitlist_promoted") else " The released slot is now available.")
-        return {"customer_id": customer_id, "workflow": state, "records": saved, "booking": booking, "message": message}
+        return {"customer_id": customer_id, "workflow": state, "records": saved, "mongo_audit": mongo_audit, "booking": booking, "message": message}
     except HTTPException:
         raise
     except Exception as exc:
