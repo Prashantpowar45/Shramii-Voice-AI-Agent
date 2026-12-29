@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from app.graph.workflow import run_workflow
 from app.rag.knowledge_base import FAQRetriever
-from app.services.operations_store import create_customer, save_interaction, reserve_slot, dashboard, resolve_handoff
+from app.services.operations_store import create_customer, save_interaction, reserve_slot, dashboard, resolve_handoff, cancel_latest_appointment
 
 app = FastAPI(title="Shramii Service Operations", version="2.0.0", description="Appliance service request coordination platform")
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "*").split(","), allow_methods=["GET", "POST", "PATCH"], allow_headers=["Content-Type", "X-Admin-Key"])
@@ -42,13 +42,13 @@ def health():
 def submit_service_request(payload: ServiceRequest):
     customer_id = "CUS-" + uuid.uuid4().hex[:10].upper()
     try:
-        create_customer(customer_id, payload.customer_name, payload.phone)
+        customer_id = create_customer(customer_id, payload.customer_name, payload.phone)
         state = run_workflow({"customer_id": customer_id, "customer_name": payload.customer_name, "response": payload.response, "detail_text": payload.detail_text})
         extracted = state.get("extracted_details") or {}
         decision = state.get("decision", "manual_review")
         handoff = bool(state.get("human_handoff"))
         saved = save_interaction(customer_id, state.get("raw_response", payload.response), state.get("call_status", "unknown"), state.get("intent", "unknown"), extracted, decision, state.get("decision_reason", ""), handoff)
-        booking = None
+        booking = cancel_latest_appointment(customer_id) if state.get("intent") == "cancel" else None
         if decision == "visit_confirmed_pending_details" and not handoff and saved["request_id"]:
             try:
                 requested_day = date.fromisoformat(payload.visit_date) if payload.visit_date else date.today() + timedelta(days=1)
