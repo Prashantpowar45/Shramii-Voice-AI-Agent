@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from app.graph.workflow import run_workflow
 from app.rag.knowledge_base import FAQRetriever
-from app.services.operations_store import create_customer, save_interaction, reserve_slot, dashboard, resolve_handoff, cancel_latest_appointment
+from app.services.operations_store import create_customer, save_interaction, reserve_slot, dashboard, resolve_handoff, cancel_latest_appointment, reschedule_latest_appointment
 
 app = FastAPI(title="Shramii Service Operations", version="2.0.0", description="Appliance service request coordination platform")
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "*").split(","), allow_methods=["GET", "POST", "PATCH"], allow_headers=["Content-Type", "X-Admin-Key"])
@@ -49,12 +49,17 @@ def submit_service_request(payload: ServiceRequest):
         handoff = bool(state.get("human_handoff"))
         saved = save_interaction(customer_id, state.get("raw_response", payload.response), state.get("call_status", "unknown"), state.get("intent", "unknown"), extracted, decision, state.get("decision_reason", ""), handoff)
         booking = cancel_latest_appointment(customer_id) if state.get("intent") == "cancel" else None
-        if decision == "visit_confirmed_pending_details" and not handoff and saved["request_id"]:
+        if (decision == "visit_confirmed_pending_details" or state.get("intent") == "reschedule") and not handoff and saved["request_id"]:
             try:
                 requested_day = date.fromisoformat(payload.visit_date) if payload.visit_date else date.today() + timedelta(days=1)
             except ValueError:
                 raise HTTPException(status_code=422, detail="visit_date must use YYYY-MM-DD.")
-            booking = reserve_slot(saved["request_id"], customer_id, requested_day.isoformat(), extracted.get("preferred_time_slot"))
+            if requested_day < date.today():
+                raise HTTPException(status_code=422, detail="visit_date cannot be in the past.")
+            if state.get("intent") == "reschedule":
+                booking = reschedule_latest_appointment(customer_id, saved["request_id"], requested_day.isoformat(), extracted.get("preferred_time_slot"))
+            else:
+                booking = reserve_slot(saved["request_id"], customer_id, requested_day.isoformat(), extracted.get("preferred_time_slot"))
         return {"customer_id": customer_id, "workflow": state, "records": saved, "booking": booking, "message": "Request received and processed."}
     except HTTPException:
         raise
