@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowUpRight, Bot, CheckCircle2, Clock3, Headphones, ShieldCheck, Sparkles, Wrench, LayoutDashboard, Search, RefreshCw, Check } from 'lucide-react';
+import { Activity, ArrowUpRight, Bot, CheckCircle2, Clock3, Headphones, ShieldCheck, Sparkles, Wrench, Search } from 'lucide-react';
 import './style.css';
 
 const api = async (url, options={}) => {
@@ -11,11 +11,9 @@ const api = async (url, options={}) => {
 };
 function App() {
   const [page,setPage]=useState('request'), [name,setName]=useState(''), [phone,setPhone]=useState(''), [response,setResponse]=useState('1'), [details,setDetails]=useState('Washing machine making noise near City Mall morning'), [visitDate,setVisitDate]=useState(''), [result,setResult]=useState(null), [loading,setLoading]=useState(false), [error,setError]=useState('');
-  const [question,setQuestion]=useState('What are your service hours?'), [faq,setFaq]=useState(null), [adminKey,setAdminKey]=useState(''), [admin,setAdmin]=useState(null), [adminError,setAdminError]=useState('');
+  const [question,setQuestion]=useState('What are your service hours?'), [faq,setFaq]=useState(null);
   async function submit(e){e.preventDefault();setLoading(true);setError('');setResult(null);try{setResult(await api('/api/service-requests',{method:'POST',body:JSON.stringify({customer_name:name,phone,response,detail_text:details,visit_date:visitDate||null})}));}catch(x){setError(x.message)}finally{setLoading(false)}}
   async function ask(e){e.preventDefault();setFaq(null);setError('');try{setFaq(await api('/api/faq',{method:'POST',body:JSON.stringify({question})}))}catch(x){setError(x.message)}}
-  async function loadAdmin(e){e?.preventDefault();setAdminError('');try{setAdmin(await api('/api/admin/dashboard',{headers:{'X-Admin-Key':adminKey}}))}catch(x){setAdminError(x.message);setAdmin(null)}}
-  async function resolve(id){try{await api('/api/admin/handoffs/resolve',{method:'PATCH',headers:{'X-Admin-Key':adminKey},body:JSON.stringify({decision_id:id})});await loadAdmin()}catch(x){setAdminError(x.message)}}
   const workflow=result?.workflow||{}, extracted=workflow.extracted_details||{};
   return <div className="app-shell">
     <nav className="nav"><a className="brand" href="#"><span className="brand-mark"><Sparkles size={19}/></span> shramii<span className="brand-dot">.</span></a><div className="nav-right"><span className="live-dot"/> SERVICE OPERATIONS</div></nav>
@@ -26,7 +24,6 @@ function App() {
         <div className="tabs">
           <button className={page==='request'?'active':''} onClick={()=>setPage('request')}><Headphones size={15}/> Service request</button>
           <button className={page==='faq'?'active':''} onClick={()=>setPage('faq')}><Search size={15}/> FAQ assistant</button>
-          <button className={page==='admin'?'active':''} onClick={()=>setPage('admin')}><LayoutDashboard size={15}/> Admin</button>
         </div>
         {page==='request'&&<div className="panel-grid">
           <form className="panel form-panel" onSubmit={submit}><div className="panel-title"><span className="icon-box"><Headphones size={18}/></span><div><h3>New customer request</h3><p>Submit a simulated customer interaction</p></div></div>
@@ -43,7 +40,7 @@ function App() {
           </div>
         </div>}
         {page==='faq'&&<div className="panel-grid"><form className="panel form-panel" onSubmit={ask}><div className="panel-title"><span className="icon-box"><Bot size={18}/></span><div><h3>Approved knowledge assistant</h3><p>Grounded answers from the Shramii FAQ</p></div></div><label>Your question<textarea rows="4" value={question} onChange={e=>setQuestion(e.target.value)} required minLength="3"/></label><button className="run-btn">Search approved FAQ <Search size={16}/></button></form><div className="panel">{!faq?<div className="empty"><div className="empty-icon"><Search size={25}/></div><h3>Ask a service question</h3><p>Answers are limited to approved knowledge-base content. Unknown questions are flagged for a human team member.</p></div>:<><div className="decision-card"><CheckCircle2 size={18}/><div><small>FAQ RESULT</small><strong>{faq.found?'Verified answer':'Human follow-up required'}</strong></div></div><p className="reason">{faq.answer}</p><p className="privacy">Source: {faq.source||'No approved source found'}</p></>}</div></div>}
-        {page==='admin'&&<><form className="admin-login" onSubmit={loadAdmin}><label>Admin API key<input type="password" value={adminKey} onChange={e=>setAdminKey(e.target.value)} required placeholder="Enter ADMIN_API_KEY"/></label><button className="run-btn">Load operations <RefreshCw size={15}/></button></form>{adminError&&<p className="error">{adminError}</p>}{admin&&<><div className="metrics">{Object.entries(admin.counts||{}).map(([k,v])=><div className="metric" key={k}><small>{k.replaceAll('_',' ')}</small><strong>{v}</strong></div>)}</div><div className="admin-section"><div className="section-head"><h2>Recent service requests</h2></div><div className="table-wrap"><table><thead><tr><th>Request</th><th>Customer</th><th>Appliance</th><th>Status</th><th>Priority</th></tr></thead><tbody>{admin.requests.map(r=><tr key={r.request_id}><td>{r.request_id}</td><td>{r.customer_id}</td><td>{r.appliance||'—'}</td><td>{r.status}</td><td>{r.priority}</td></tr>)}</tbody></table></div></div><div className="admin-section"><div className="section-head"><h2>Appointments & waitlist</h2></div><div className="table-wrap"><table><thead><tr><th>Date</th><th>Technician</th><th>Slot</th><th>Customer</th><th>Status</th></tr></thead><tbody>{admin.appointments.map(a=><tr key={a.appointment_id}><td>{a.visit_date}</td><td>{a.technician_id}</td><td>{a.time_slot}</td><td>{a.customer_id}</td><td>{a.status}</td></tr>)}</tbody></table></div><p className="privacy">Waiting entries: {admin.waitlist.length}</p></div><div className="admin-section"><div className="section-head"><h2>Human handoffs</h2></div>{admin.decisions.filter(d=>d.human_handoff&&d.handoff_status==='open').map(d=><div className="handoff-row" key={d.decision_id}><div><b>{d.decision}</b><p>{d.reason}</p><small>{d.customer_id} · {d.decision_id}</small></div><button className="resolve-btn" onClick={()=>resolve(d.decision_id)}><Check size={14}/> Resolve</button></div>)}{!admin.decisions.some(d=>d.human_handoff&&d.handoff_status==='open')&&<p className="privacy">No open handoffs.</p>}</div></>}</>}
+
       </section>
       <section className="features"><div><span className="feature-icon"><Bot/></span><h3>Multi-agent workflow</h3><p>Customer response interpretation, detail extraction and policy-based decisions.</p></div><div><span className="feature-icon"><ShieldCheck/></span><h3>Human oversight</h3><p>Urgent or ambiguous requests are held for human review.</p></div><div><span className="feature-icon"><Activity/></span><h3>Persistent operations</h3><p>Customers, calls, decisions, appointments and waitlist records.</p></div></section>
     </main><footer><a className="brand" href="#"><span className="brand-mark"><Sparkles size={16}/></span> shramii<span className="brand-dot">.</span></a><span>AI-assisted appliance service operations</span><span>Simulated calls · No telephony configured</span></footer>
