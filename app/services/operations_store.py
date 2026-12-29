@@ -1,0 +1,94 @@
+"""Operational persistence for Shramii. Uses DATABASE_URL in production or local SQLite in development."""
+import os
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from sqlalchemy import create_engine, MetaData, Table, Column, String, Text, Boolean, DateTime, Integer, select, update, func
+
+ROOT = Path(__file__).resolve().parents[2]
+URL = os.getenv("DATABASE_URL", "").strip()
+if URL.startswith("postgres://"):
+    URL = "postgresql+psycopg2://" + URL[len("postgres://"):]
+elif URL.startswith("postgresql://"):
+    URL = URL.replace("postgresql://", "postgresql+psycopg2://", 1)
+if not URL:
+    db_path = ROOT / "outputs" / "shramii_operations.db"
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    URL = "sqlite:///" + str(db_path).replace("\\", "/")
+engine = create_engine(URL, pool_pre_ping=True, connect_args={"check_same_thread": False} if URL.startswith("sqlite") else {})
+md = MetaData()
+customers = Table("customers", md, Column("customer_id", String(64), primary_key=True), Column("full_name", String(120), nullable=False), Column("phone", String(40), default=""), Column("do_not_call", Boolean, nullable=False, default=False), Column("created_at", DateTime(timezone=True), nullable=False))
+requests = Table("service_requests", md, Column("request_id", String(64), primary_key=True), Column("customer_id", String(64), nullable=False), Column("appliance", String(100)), Column("issue", Text), Column("landmark", String(255)), Column("preferred_slot", String(40)), Column("status", String(40), nullable=False), Column("priority", String(30), nullable=False), Column("created_at", DateTime(timezone=True), nullable=False))
+calls = Table("call_records", md, Column("call_id", String(64), primary_key=True), Column("customer_id", String(64), nullable=False), Column("raw_response", Text), Column("call_status", String(40)), Column("intent", String(40)), Column("created_at", DateTime(timezone=True), nullable=False))
+decisions = Table("agent_decisions", md, Column("decision_id", String(64), primary_key=True), Column("request_id", String(64)), Column("customer_id", String(64), nullable=False), Column("decision", String(80), nullable=False), Column("reason", Text), Column("human_handoff", Boolean, nullable=False), Column("handoff_status", String(30), nullable=False), Column("created_at", DateTime(timezone=True), nullable=False))
+appointments = Table("appointments", md, Column("appointment_id", String(64), primary_key=True), Column("request_id", String(64), nullable=False), Column("customer_id", String(64), nullable=False), Column("technician_id", String(40), nullable=False), Column("visit_date", String(20), nullable=False), Column("time_slot", String(20), nullable=False), Column("status", String(40), nullable=False), Column("created_at", DateTime(timezone=True), nullable=False))
+waitlist = Table("waitlist", md, Column("waitlist_id", String(64), primary_key=True), Column("request_id", String(64), nullable=False), Column("customer_id", String(64), nullable=False), Column("preferred_date", String(20)), Column("status", String(30), nullable=False), Column("created_at", DateTime(timezone=True), nullable=False))
+md.create_all(engine)
+
+def now():
+    return datetime.now(timezone.utc)
+
+def ident(prefix):
+    return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+def create_customer(customer_id, name, phone=""):
+    with engine.begin() as c:
+        old = c.execute(select(customers).where(customers.c.customer_id == customer_id)).mappings().first()
+        if old:
+            c.execute(update(customers).where(customers.c.customer_id == customer_id).values(full_name=name, phone=phone or old["phone"]))
+        else:
+            c.execute(customers.insert().values(customer_id=customer_id, full_name=name, phone=phone, do_not_call=False, created_at=now()))
+
+def save_interaction(customer_id, raw_response, call_status, intent, request_data, decision, reason, handoff, handoff_status="open"):
+    call_id, request_id, decision_id = ident("call"), ident("req"), ident("dec")
+    with engine.begin() as c:
+        c.execute(calls.insert().values(call_id=call_id, customer_id=customer_id, raw_response=raw_response, call_status=call_status, intent=intent, created_at=now()))
+        if request_data:
+            c.execute(requests.insert().values(request_id=request_id, customer_id=customer_id, appliance=request_data.get("appliance"), issue=request_data.get("problem_description"), landmark=request_data.get("address_landmark"), preferred_slot=request_data.get("preferred_time_slot"), status="needs_review" if handoff else "received", priority="urgent" if request_data.get("urgent") else "normal", created_at=now()))
+        else:
+            request_id = None
+        c.execute(decisions.insert().values(decision_id=decision_id, request_id=request_id, customer_id=customer_id, decision=decision, reason=reason, human_handoff=bool(handoff), handoff_status=handoff_status if handoff else "not_required", created_at=now()))
+        if intent == "do_not_call":
+            c.execute(update(customers).where(customers.c.customer_id == customer_id).values(do_not_call=True))
+    return {"call_id": call_id, "request_id": request_id, "decision_id": decision_id}
+
+def reserve_slot(request_id, customer_id, visit_date, preferred_slot=None):
+    technicians = ["TECH-01", "TECH-02", "TECH-03"]
+    slots = ["09:00", "11:00", "14:00", "16:00"]
+    ordered = ([preferred_slot] if preferred_slot in slots else []) + [s for s in slots if s != preferred_slot]
+    with engine.begin() as c:
+        occupied = {(r["technician_id"], r["time_slot"]) for r in c.execute(select(appointments.c.technician_id, appointments.c.time_slot).where(appointments.c.visit_date == visit_date, appointments.c.status == "confirmed")).mappings()}
+        free = next(((t, s) for s in ordered for t in technicians if (t, s) not in occupied), None)
+        if not free:
+            c.execute(waitlist.insert().values(waitlist_id=ident("wait"), request_id=request_id, customer_id=customer_id, preferred_date=visit_date, status="waiting", created_at=now()))
+            c.execute(update(requests).where(requests.c.request_id == request_id).values(status="waitlisted"))
+            return {"status": "waitlisted", "technician_id": None, "time_slot": None}
+        tech, slot = free
+        appt_id = ident("apt")
+        c.execute(appointments.insert().values(appointment_id=appt_id, request_id=request_id, customer_id=customer_id, technician_id=tech, visit_date=visit_date, time_slot=slot, status="confirmed", created_at=now()))
+        c.execute(update(requests).where(requests.c.request_id == request_id).values(status="scheduled"))
+        return {"status": "confirmed", "appointment_id": appt_id, "technician_id": tech, "time_slot": slot, "visit_date": visit_date}
+
+def dashboard():
+    with engine.connect() as c:
+        def rows(table, order_col, limit=200):
+            return [dict(x) for x in c.execute(select(table).order_by(order_col.desc()).limit(limit)).mappings()]
+        return {
+            "counts": {
+                "customers": c.execute(select(func.count()).select_from(customers)).scalar_one(),
+                "requests": c.execute(select(func.count()).select_from(requests)).scalar_one(),
+                "scheduled": c.execute(select(func.count()).select_from(appointments).where(appointments.c.status == "confirmed")).scalar_one(),
+                "waiting": c.execute(select(func.count()).select_from(waitlist).where(waitlist.c.status == "waiting")).scalar_one(),
+                "open_handoffs": c.execute(select(func.count()).select_from(decisions).where(decisions.c.human_handoff.is_(True), decisions.c.handoff_status == "open")).scalar_one()
+            },
+            "requests": rows(requests, requests.c.created_at),
+            "calls": rows(calls, calls.c.created_at),
+            "decisions": rows(decisions, decisions.c.created_at),
+            "appointments": rows(appointments, appointments.c.created_at),
+            "waitlist": rows(waitlist, waitlist.c.created_at)
+        }
+
+def resolve_handoff(decision_id):
+    with engine.begin() as c:
+        result = c.execute(update(decisions).where(decisions.c.decision_id == decision_id, decisions.c.human_handoff.is_(True)).values(handoff_status="resolved"))
+        return result.rowcount > 0
