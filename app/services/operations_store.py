@@ -4,7 +4,7 @@ import uuid
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from sqlalchemy import create_engine, MetaData, Table, Column, String, Text, Boolean, DateTime, Integer, select, update, func
+from sqlalchemy import create_engine, MetaData, Table, Column, String, Text, Boolean, DateTime, Integer, select, update, func, inspect, text
 
 ROOT = Path(__file__).resolve().parents[2]
 URL = os.getenv("DATABASE_URL", "").strip()
@@ -25,6 +25,30 @@ decisions = Table("agent_decisions", md, Column("decision_id", String(64), prima
 appointments = Table("appointments", md, Column("appointment_id", String(64), primary_key=True), Column("request_id", String(64), nullable=False), Column("customer_id", String(64), nullable=False), Column("technician_id", String(40), nullable=False), Column("visit_date", String(20), nullable=False), Column("time_slot", String(20), nullable=False), Column("status", String(40), nullable=False), Column("created_at", DateTime(timezone=True), nullable=False))
 waitlist = Table("waitlist", md, Column("waitlist_id", String(64), primary_key=True), Column("request_id", String(64), nullable=False), Column("customer_id", String(64), nullable=False), Column("preferred_date", String(20)), Column("status", String(30), nullable=False), Column("created_at", DateTime(timezone=True), nullable=False))
 md.create_all(engine)
+
+def ensure_schema_compatibility():
+    """Apply safe additive migrations when an existing DB has older table definitions.
+
+    create_all() creates missing tables but does not add columns to existing tables.
+    This migration adds only missing non-primary-key columns and is safe to rerun.
+    """
+    inspector = inspect(engine)
+    preparer = engine.dialect.identifier_preparer
+    for table in md.sorted_tables:
+        if not inspector.has_table(table.name):
+            continue
+        existing = {column["name"] for column in inspector.get_columns(table.name)}
+        for column in table.columns:
+            if column.name in existing or column.primary_key:
+                continue
+            table_name = preparer.quote(table.name)
+            column_name = preparer.quote(column.name)
+            column_type = column.type.compile(dialect=engine.dialect)
+            statement = f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_type}"
+            with engine.begin() as connection:
+                connection.execute(text(statement))
+
+ensure_schema_compatibility()
 
 def now():
     return datetime.now(timezone.utc)
